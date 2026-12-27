@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.annotation.Version;
 import org.springframework.data.keyvalue.core.mapping.KeyValuePersistentEntity;
 import org.springframework.data.keyvalue.core.mapping.context.KeyValueMappingContext;
 import org.springframework.data.mapping.context.PersistentEntities;
@@ -32,12 +33,14 @@ import org.springframework.data.rest.core.config.RepositoryRestConfiguration;
 import org.springframework.data.rest.core.mapping.PersistentEntitiesResourceMappings;
 import org.springframework.data.rest.core.mapping.ResourceMappings;
 import org.springframework.data.rest.core.mapping.ResourceMetadata;
+import org.springframework.data.rest.webmvc.support.ETag;
 import org.springframework.data.rest.webmvc.support.RepositoryEntityLinks;
 
 /**
  * Unit tests for {@link RepositoryEntityController}
  *
  * @author Jeroen Reijn
+ * @author Patrick Doyle
  */
 @ExtendWith(MockitoExtension.class)
 class RepositoryEntityControllerTest {
@@ -70,5 +73,30 @@ class RepositoryEntityControllerTest {
 
 		assertThatExceptionOfType(ResourceNotFoundException.class) //
 				.isThrownBy(() -> repositoryEntityController.getItemResource(information, "1", null, null));
+	}
+
+	@Test // GH-1190
+	void ifNoneMatchWildcardRejectsPrimitiveVersionProperty() throws Exception {
+
+		KeyValuePersistentEntity<?, ?> entity = mappingContext.getRequiredPersistentEntity(PrimitiveVersion.class);
+		ResourceMappings mappings = new PersistentEntitiesResourceMappings(
+				new PersistentEntities(Collections.singleton(mappingContext)));
+		ResourceMetadata metadata = spy(mappings.getMetadataFor(PrimitiveVersion.class));
+
+		when(metadata.isExported()).thenReturn(true);
+		when(metadata.getSupportedHttpMethods())
+				.thenReturn(RepositoryPropertyReferenceControllerUnitTests.AllSupportedHttpMethods.INSTANCE);
+
+		RootResourceInformation information = new RootResourceInformation(metadata, entity, invoker);
+		PersistentEntityResource payload = PersistentEntityResource.build(new PrimitiveVersion(), entity).forCreation();
+		RepositoryEntityController controller = new RepositoryEntityController(restConfiguration, repositoryEntityLinks,
+				httpHeadersPreparer);
+
+		assertThatExceptionOfType(InvalidStateTransitionRequest.class) //
+				.isThrownBy(() -> controller.putItemResource(information, payload, "1", null, ETag.NO_ETAG, "*", null));
+	}
+
+	static class PrimitiveVersion {
+		@Version long version;
 	}
 }

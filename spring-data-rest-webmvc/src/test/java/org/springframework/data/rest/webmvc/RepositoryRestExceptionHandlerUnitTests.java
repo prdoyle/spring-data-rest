@@ -36,6 +36,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.rest.webmvc.support.ETag;
 import org.springframework.data.rest.webmvc.support.ETagDoesntMatchException;
 import org.springframework.data.rest.webmvc.support.ExceptionMessage;
+import org.springframework.data.rest.webmvc.support.IfNoneMatchPreconditionFailedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -74,6 +75,15 @@ class RepositoryRestExceptionHandlerUnitTests {
 				.handleNotReadable(new HttpMessageNotReadableException("Message", new MockHttpInputMessage(new byte[0])));
 
 		assertThat(result.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test // GH-1190
+	void handlesPreconditionFailedCorrectly() {
+
+		ResponseEntity<Void> result = HANDLER.handle(new IfNoneMatchPreconditionFailedException());
+
+		assertThat(result.getStatusCode()).isEqualTo(HttpStatus.PRECONDITION_FAILED);
+		assertThat(result.getBody()).isNull();
 	}
 
 	@Test // GH-1190

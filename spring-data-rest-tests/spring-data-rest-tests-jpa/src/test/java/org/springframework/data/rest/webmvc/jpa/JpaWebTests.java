@@ -56,6 +56,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ContextConfiguration;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -74,6 +75,7 @@ import com.jayway.jsonpath.ReadContext;
  * @author Mark Paluch
  * @author Ľubomír Varga
  * @author Dario Seidl
+ * @author Patrick Doyle
  */
 @Transactional
 @ContextConfiguration(classes = JpaRepositoryConfig.class, initializers = JpaWebTests.JpaContextInitializer.class)
@@ -197,6 +199,57 @@ public class JpaWebTests extends CommonWebTests {
 				put("/orders/{id}", 4711).//
 						content(readFileFromClasspath("order.json")).contentType(MediaType.APPLICATION_JSON)//
 		)).hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test // GH-1190
+	void createsVersionedWidgetUsingPutWithIfNoneMatchWildcard() throws Exception {
+
+		assertThat(mvc.perform(put("/versionedWidgets/{id}", "w1")
+				.content("{ \"value\": \"v1\" }")
+				.contentType(MediaType.APPLICATION_JSON)
+				.header(IF_NONE_MATCH, "*")))
+				.hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test // GH-1190
+	// Run each request in its own transaction: otherwise the argument resolver applies the rejected PUT's body to the
+	// loaded entity in the shared transaction, and that dirty entity is flushed.
+	@Transactional(propagation = Propagation.NOT_SUPPORTED)
+	void rejectsPutWithIfNoneMatchWildcardWhenVersionedWidgetAlreadyExists() throws Exception {
+
+		assertThat(mvc.perform(put("/versionedWidgets/{id}", "w2")
+				.content("{ \"value\": \"v1\" }")
+				.contentType(MediaType.APPLICATION_JSON)))
+				.hasStatus(HttpStatus.CREATED);
+
+		assertThat(mvc.perform(put("/versionedWidgets/{id}", "w2")
+				.content("{ \"value\": \"v2\" }")
+				.contentType(MediaType.APPLICATION_JSON)
+				.header(IF_NONE_MATCH, "*")))
+				.hasStatus(HttpStatus.PRECONDITION_FAILED);
+
+		MockHttpServletResponse afterRejection = mvc.perform(get("/versionedWidgets/{id}", "w2")).getResponse();
+		assertJsonPathEquals("$.value", "v1", afterRejection);
+	}
+
+	@Test // GH-1190
+	void rejectsPutWithIfNoneMatchWildcardForUnversionedEntity() throws Exception {
+
+		assertThat(mvc.perform(put("/orders/{id}", 4714)
+				.content(readFileFromClasspath("order.json"))
+				.contentType(MediaType.APPLICATION_JSON)
+				.header(IF_NONE_MATCH, "*")))
+				.hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test // GH-1190
+	void rejectsPutWithIfNoneMatchWildcardWhenPayloadHasVersion() throws Exception {
+
+		assertThat(mvc.perform(put("/versionedWidgets/{id}", "w3")
+				.content("{ \"value\": \"v1\", \"version\": 0 }")
+				.contentType(MediaType.APPLICATION_JSON)
+				.header(IF_NONE_MATCH, "*")))
+				.hasStatus(HttpStatus.BAD_REQUEST);
 	}
 
 	@Test // DATAREST-117
