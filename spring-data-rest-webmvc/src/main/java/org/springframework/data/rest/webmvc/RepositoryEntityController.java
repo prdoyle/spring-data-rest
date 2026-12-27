@@ -31,6 +31,7 @@ import org.springframework.core.convert.ConversionService;
 import org.springframework.data.auditing.AuditableBeanWrapperFactory;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mapping.PersistentEntity;
+import org.springframework.data.mapping.PersistentProperty;
 import org.springframework.data.querydsl.binding.QuerydslPredicate;
 import org.springframework.data.repository.support.RepositoryInvoker;
 import org.springframework.data.rest.core.config.RepositoryRestConfiguration;
@@ -48,6 +49,8 @@ import org.springframework.data.rest.webmvc.support.BackendId;
 import org.springframework.data.rest.webmvc.support.DefaultedPageable;
 import org.springframework.data.rest.webmvc.support.ETag;
 import org.springframework.data.rest.webmvc.support.ETagDoesntMatchException;
+import org.springframework.data.rest.webmvc.support.IfNoneMatchPreconditionFailedException;
+import org.springframework.data.rest.webmvc.support.PreconditionFailedException;
 import org.springframework.data.rest.webmvc.support.RepositoryEntityLinks;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
@@ -73,6 +76,7 @@ import org.springframework.web.bind.annotation.ResponseBody;
  * @author Greg Turnquist
  * @author Jeremy Rickard
  * @author Jeroen Reijn
+ * @author Patrick Doyle
  */
 @RepositoryRestController
 class RepositoryEntityController
@@ -86,6 +90,7 @@ class RepositoryEntityController
 
 	private static final String ACCEPT_HEADER = "Accept";
 	private static final String LINK_HEADER = "Link";
+	private static final String IF_NONE_MATCH_HEADER = "If-None-Match";
 
 	private final RepositoryEntityLinks entityLinks;
 	private final RepositoryRestConfiguration config;
@@ -334,14 +339,17 @@ class RepositoryEntityController
 	 * @param id
 	 * @param assembler
 	 * @param eTag
+	 * @param ifNoneMatch the {@code If-None-Match} header value, or {@literal null} if none was sent
 	 * @param acceptHeader
 	 * @return
 	 * @throws HttpRequestMethodNotSupportedException
+	 * @throws PreconditionFailedException
 	 */
 	@RequestMapping(value = BASE_MAPPING + "/{id}", method = RequestMethod.PUT)
 	public ResponseEntity<? extends RepresentationModel<?>> putItemResource(RootResourceInformation resourceInformation,
 			PersistentEntityResource payload, @BackendId Serializable id, PersistentEntityResourceAssembler assembler,
-			ETag eTag, @RequestHeader(value = ACCEPT_HEADER, required = false) String acceptHeader)
+			ETag eTag, @Nullable @RequestHeader(value = IF_NONE_MATCH_HEADER, required = false) String ifNoneMatch,
+			@RequestHeader(value = ACCEPT_HEADER, required = false) String acceptHeader)
 			throws HttpRequestMethodNotSupportedException {
 
 		resourceInformation.verifySupportedMethod(HttpMethod.PUT, ResourceType.ITEM);
@@ -352,15 +360,56 @@ class RepositoryEntityController
 
 		RepositoryInvoker invoker = resourceInformation.getRequiredInvoker();
 		Object objectToSave = payload.getContent();
-		eTag.verify(resourceInformation.getPersistentEntity(), objectToSave);
+		PersistentEntity<?, ?> entity = resourceInformation.getPersistentEntity();
+		eTag.verify(entity, objectToSave);
 
 		if (objectToSave == null) {
 			throw new IllegalStateException("Payload content must not be null");
 		}
 
+		// Only If-None-Match: * is evaluated on PUT. Other If-None-Match values are silently ignored,
+		// which violates RFC 7232's requirement to evaluate the precondition on writes.
+		if ("*".equals(ifNoneMatch)) {
+			verifyIfNoneMatchWildcardPrecondition(entity, payload, invoker, id);
+		}
+
 		return payload.isNew()
 				? createAndReturn(objectToSave, invoker, assembler, config.returnBodyOnCreate(acceptHeader))
 				: saveAndReturn(objectToSave, invoker, PUT, assembler, config.returnBodyOnUpdate(acceptHeader));
+	}
+
+	/**
+	 * Verifies the {@code If-None-Match: *} precondition for a create-only {@code PUT}.
+	 * <p>
+	 * Without a nullable {@link PersistentEntity#getVersionProperty() version property}, a racing {@code PUT} could
+	 * overwrite the resource another request just created instead of failing on insert, so such requests are rejected
+	 * rather than silently ignoring the precondition. A racing create that slips past this check is rejected only when
+	 * the data store rejects its insert, for example through a unique identifier constraint.
+	 * <p>
+	 * The request body must not include a version, as a non-null version causes
+	 * {@link org.springframework.data.repository.CrudRepository#save} to treat the entity as existing rather than new,
+	 * taking the update path instead of inserting it.
+	 */
+	private static void verifyIfNoneMatchWildcardPrecondition(PersistentEntity<?, ?> entity,
+			PersistentEntityResource payload, RepositoryInvoker invoker, Serializable id) {
+
+		PersistentProperty<?> versionProperty = entity.getVersionProperty();
+
+		if (versionProperty == null || versionProperty.getType().isPrimitive()) {
+			throw new InvalidStateTransitionRequest(
+					"If-None-Match: * on PUT requires an entity with a nullable version property");
+		}
+
+		if (invoker.invokeFindById(id).isPresent()) {
+			throw new IfNoneMatchPreconditionFailedException();
+		}
+
+		Object version = payload.getPropertyAccessor().getProperty(versionProperty);
+
+		if (version != null) {
+			throw new InvalidStateTransitionRequest(
+					"If-None-Match: * on PUT requires a request body without a version");
+		}
 	}
 
 	/**

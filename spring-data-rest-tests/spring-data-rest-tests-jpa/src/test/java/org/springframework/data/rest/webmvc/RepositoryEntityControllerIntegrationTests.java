@@ -62,6 +62,7 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
  *
  * @author Oliver Gierke
  * @author Jeremy Rickard
+ * @author Patrick Doyle
  */
 @ContextConfiguration(classes = { ConfigurationCustomizer.class, JpaRepositoryConfig.class })
 @Transactional
@@ -114,7 +115,7 @@ class RepositoryEntityControllerIntegrationTests extends AbstractControllerInteg
 				.build(new Order(new Person()), entities.getRequiredPersistentEntity(Order.class)).build();
 
 		ResponseEntity<?> entity = controller.putItemResource(information, persistentEntityResource, 1L, assembler,
-				ETag.NO_ETAG, MediaType.APPLICATION_JSON_VALUE);
+				ETag.NO_ETAG, null, MediaType.APPLICATION_JSON_VALUE);
 
 		assertThat(entity.getHeaders().getLocation().toString()).doesNotEndWith("{?projection}");
 	}
@@ -197,7 +198,7 @@ class RepositoryEntityControllerIntegrationTests extends AbstractControllerInteg
 		PersistentEntityResource persistentEntityResource = PersistentEntityResource
 				.build(new Order(new Person()), entities.getRequiredPersistentEntity(Order.class)).build();
 
-		assertThat(controller.putItemResource(request, persistentEntityResource, order.getId(), assembler, ETag.NO_ETAG,
+		assertThat(controller.putItemResource(request, persistentEntityResource, order.getId(), assembler, ETag.NO_ETAG, null,
 				MediaType.APPLICATION_JSON_VALUE).hasBody()).isTrue();
 	}
 
@@ -208,7 +209,7 @@ class RepositoryEntityControllerIntegrationTests extends AbstractControllerInteg
 		PersistentEntityResource persistentEntityResource = PersistentEntityResource
 				.build(new Order(new Person()), entities.getRequiredPersistentEntity(Order.class)).forCreation();
 
-		assertThat(controller.putItemResource(request, persistentEntityResource, 1L, assembler, ETag.NO_ETAG,
+		assertThat(controller.putItemResource(request, persistentEntityResource, 1L, assembler, ETag.NO_ETAG, null,
 				MediaType.APPLICATION_JSON_VALUE).hasBody()).isTrue();
 	}
 
@@ -283,7 +284,7 @@ class RepositoryEntityControllerIntegrationTests extends AbstractControllerInteg
 
 		assertThatExceptionOfType(HttpRequestMethodNotSupportedException.class) //
 				.isThrownBy(() -> controller.putItemResource(request, persistentEntityResource, 1L, assembler, ETag.NO_ETAG,
-						MediaType.APPLICATION_JSON_VALUE));
+						null, MediaType.APPLICATION_JSON_VALUE));
 	}
 
 	@TestFactory // #2225

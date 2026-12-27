@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * @author Oliver Gierke
  * @author Greg Turnquist
+ * @author Patrick Doyle
  */
 @ContextConfiguration(classes = JpaRepositoryConfig.class)
 @Transactional
@@ -57,7 +58,7 @@ class RepositoryControllerIntegrationTests extends AbstractControllerIntegration
 
 		RepositoryLinksResource resource = controller.listRepositories().getBody();
 
-		assertThat(resource.getLinks()).hasSize(9);
+		assertThat(resource.getLinks()).hasSize(10);
 
 		assertThat(resource.hasLink("people")).isTrue();
 		assertThat(resource.hasLink("orders")).isTrue();
@@ -67,5 +68,6 @@ class RepositoryControllerIntegrationTests extends AbstractControllerIntegration
 		assertThat(resource.hasLink("receipts")).isTrue();
 		assertThat(resource.hasLink("items")).isTrue();
 		assertThat(resource.hasLink("categories")).isTrue();
+		assertThat(resource.hasLink("versionedWidgets")).isTrue();
 	}
 }

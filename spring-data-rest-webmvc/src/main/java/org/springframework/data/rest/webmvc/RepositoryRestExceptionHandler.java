@@ -30,6 +30,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.rest.core.RepositoryConstraintViolationException;
 import org.springframework.data.rest.webmvc.support.ETagDoesntMatchException;
 import org.springframework.data.rest.webmvc.support.ExceptionMessage;
+import org.springframework.data.rest.webmvc.support.PreconditionFailedException;
 import org.springframework.data.rest.webmvc.support.RepositoryConstraintViolationExceptionMessage;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -47,6 +48,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
  *
  * @author Thibaud Lepretre
  * @author Oliver Gierke
+ * @author Patrick Doyle
  */
 @ControllerAdvice(basePackageClasses = RepositoryRestExceptionHandler.class)
 public class RepositoryRestExceptionHandler {
@@ -160,15 +162,20 @@ public class RepositoryRestExceptionHandler {
 	}
 
 	/**
-	 * Handles {@link ETagDoesntMatchException} by returning {@code 412 Precondition Failed}.
+	 * Handles {@link PreconditionFailedException} by returning {@code 412 Precondition Failed}.
 	 *
 	 * @param o_O the exception to handle.
 	 * @return
 	 */
 	@ExceptionHandler
-	ResponseEntity<Void> handle(ETagDoesntMatchException o_O) {
+	ResponseEntity<Void> handle(PreconditionFailedException o_O) {
 
-		HttpHeaders headers = o_O.getExpectedETag().addTo(new HttpHeaders());
+		HttpHeaders headers = new HttpHeaders();
+
+		if (o_O instanceof ETagDoesntMatchException eTagException) {
+			eTagException.getExpectedETag().addTo(headers);
+		}
+
 		return response(HttpStatus.PRECONDITION_FAILED, headers);
 	}
 
