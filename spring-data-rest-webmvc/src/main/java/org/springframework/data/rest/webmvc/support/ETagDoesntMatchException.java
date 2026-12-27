@@ -23,9 +23,10 @@ import org.springframework.util.Assert;
  * An exception being thrown in case the {@link ETag} calculated for a particular object does not match an expected one.
  *
  * @author Oliver Gierke
+ * @author Patrick Doyle
  * @see ETag#verify(org.springframework.data.mapping.PersistentEntity, Object)
  */
-public class ETagDoesntMatchException extends RuntimeException {
+public class ETagDoesntMatchException extends PreconditionFailedException {
 
 	private static final @Serial long serialVersionUID = 415835592506644699L;
 

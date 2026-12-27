@@ -1,5 +1,5 @@
 /*
- * Copyright 2015-2022 original author or authors.
+ * Copyright 2015-present the original author or authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -33,6 +33,8 @@ import org.springframework.core.convert.ConversionFailedException;
 import org.springframework.core.convert.TypeDescriptor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.rest.webmvc.support.ETag;
+import org.springframework.data.rest.webmvc.support.ETagDoesntMatchException;
 import org.springframework.data.rest.webmvc.support.ExceptionMessage;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -43,6 +45,7 @@ import org.springframework.mock.http.MockHttpInputMessage;
  * Unit tests for {@link RepositoryRestExceptionHandler}.
  *
  * @author Oliver Gierke
+ * @author Patrick Doyle
  */
 class RepositoryRestExceptionHandlerUnitTests {
 
@@ -71,6 +74,15 @@ class RepositoryRestExceptionHandlerUnitTests {
 				.handleNotReadable(new HttpMessageNotReadableException("Message", new MockHttpInputMessage(new byte[0])));
 
 		assertThat(result.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test // GH-1190
+	void handlesETagDoesntMatchCorrectly() {
+
+		ResponseEntity<Void> result = HANDLER.handle(new ETagDoesntMatchException(new Object(), ETag.from("1")));
+
+		assertThat(result.getStatusCode()).isEqualTo(HttpStatus.PRECONDITION_FAILED);
+		assertThat(result.getHeaders().getETag()).isEqualTo("\"1\"");
 	}
 
 	@Test // DATAREST-507
